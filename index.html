@@ -1,0 +1,338 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>UM Calendar Viewer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        padding: 20px;
+      }
+      .container { max-width: 1400px; margin: 0 auto; }
+      header { background: white; border-radius: 12px; padding: 24px; margin-bottom: 24px; box-shadow: 0 10px 40px rgba(0,0,0,0.1); }
+      h1 { font-size: 28px; color: #2d3748; margin-bottom: 20px; font-weight: 700; }
+      .controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+      label { font-weight: 600; color: #4a5568; font-size: 14px; }
+      select { padding: 10px 16px; font-size: 15px; border: 2px solid #e2e8f0; border-radius: 8px; background: white; color: #2d3748; cursor: pointer; transition: all 0.2s; min-width: 250px; }
+      select:hover:not(:disabled) { border-color: #667eea; }
+      select:focus { outline: none; border-color: #667eea; box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1); }
+      select:disabled { background: #f7fafc; cursor: not-allowed; opacity: 0.6; }
+      button { padding: 10px 20px; font-size: 14px; font-weight: 600; border: none; border-radius: 8px; background: #667eea; color: white; cursor: pointer; transition: all 0.2s; box-shadow: 0 4px 6px rgba(102, 126, 234, 0.3); }
+      button:hover:not(:disabled) { background: #5568d3; transform: translateY(-1px); box-shadow: 0 6px 12px rgba(102, 126, 234, 0.4); }
+      button:disabled { background: #cbd5e0; cursor: not-allowed; box-shadow: none; }
+      .status { color: #718096; font-size: 14px; margin-left: auto; display: flex; align-items: center; gap: 8px; }
+      .spinner { width: 16px; height: 16px; border: 2px solid #e2e8f0; border-top-color: #667eea; border-radius: 50%; animation: spin 0.6s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .alert { background: white; border-radius: 12px; padding: 20px; margin-bottom: 24px; border-left: 4px solid #f56565; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+      .alert-error { border-left-color: #f56565; } .alert-warning { border-left-color: #ed8936; } .alert-info { border-left-color: #4299e1; }
+      .alert-title { font-weight: 700; color: #2d3748; margin-bottom: 8px; font-size: 16px; }
+      .alert-message { color: #4a5568; font-size: 14px; line-height: 1.6; }
+      #calendar-wrapper { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 10px 40px rgba(0,0,0,0.1); min-height: 700px; }
+      .loading-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 600px; color: #718096; }
+      .loading-state .spinner { width: 40px; height: 40px; border-width: 4px; margin-bottom: 16px; }
+      .calendar-container { padding: 20px 0; }
+      .calendar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 2px solid #e2e8f0; }
+      .calendar-header h2 { font-size: 24px; color: #2d3748; }
+      .calendar-nav { display: flex; gap: 10px; }
+      .calendar-nav button { padding: 8px 16px; font-size: 14px; }
+      .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; background: #e2e8f0; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; }
+      .calendar-day-header { background: #667eea; color: white; padding: 12px; text-align: center; font-weight: 600; font-size: 14px; }
+      .calendar-day { background: white; min-height: 100px; padding: 8px; position: relative; }
+      .calendar-day-number { font-size: 14px; color: #4a5568; margin-bottom: 4px; font-weight: 600; }
+      .calendar-day.other-month { background: #f7fafc; }
+      .calendar-day.other-month .calendar-day-number { color: #a0aec0; }
+      .calendar-day.today { background: #eef2ff; }
+      .calendar-day.today .calendar-day-number { color: #667eea; }
+      .calendar-event { background: #667eea; color: white; padding: 4px 6px; margin: 2px 0; border-radius: 4px; font-size: 12px; cursor: pointer; transition: all 0.2s; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .calendar-event:hover { background: #5568d3; transform: scale(1.02); }
+      .event-modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; padding: 20px; }
+      .event-modal.show { display: flex; }
+      .event-modal-content { background: white; border-radius: 12px; padding: 24px; max-width: 500px; width: 100%; max-height: 80vh; overflow-y: auto; }
+      .event-modal-header { display: flex; justify-content: space-between; align-items: start; margin-bottom: 16px; }
+      .event-modal-title { font-size: 20px; font-weight: 700; color: #2d3748; }
+      .event-modal-close { background: none; border: none; font-size: 24px; cursor: pointer; color: #718096; padding: 0; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 4px; }
+      .event-modal-close:hover { background: #f7fafc; color: #2d3748; }
+      .event-modal-body { color: #4a5568; line-height: 1.6; }
+      .event-detail { margin-bottom: 12px; }
+      .event-detail-label { font-weight: 600; color: #2d3748; margin-bottom: 4px; }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>📅 Calendar Viewer</h1>
+        <div class="controls">
+          <label for="calendarSelect">Choose a calendar:</label>
+          <select id="calendarSelect" disabled>
+            <option>Loading calendars...</option>
+          </select>
+          <button id="refreshBtn" type="button" disabled>🔄 Refresh</button>
+          <div class="status"><span id="statusText"></span></div>
+        </div>
+      </header>
+
+      <div id="alertContainer"></div>
+
+      <div id="calendar-wrapper">
+        <div id="loadingState" class="loading-state">
+          <div class="spinner"></div>
+          <p>Loading calendar system...</p>
+        </div>
+        <div id="calendar" class="hidden"></div>
+      </div>
+    </div>
+
+    <div id="eventModal" class="event-modal">
+      <div class="event-modal-content">
+        <div class="event-modal-header">
+          <h3 class="event-modal-title" id="modalTitle"></h3>
+          <button class="event-modal-close" id="modalClose">&times;</button>
+        </div>
+        <div class="event-modal-body" id="modalBody"></div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/ical.js@1.5.0/build/ical.min.js"></script>
+
+    <script>
+      const CONFIG = { namesEndpoint: '/names.json', calendarEndpoint: '/cal/', retryAttempts: 2, retryDelay: 1000 };
+
+      let currentDate = new Date();
+      let currentEvents = [];
+      let availableCalendars = [];
+
+      const elements = {
+        select: document.getElementById('calendarSelect'),
+        refreshBtn: document.getElementById('refreshBtn'),
+        statusText: document.getElementById('statusText'),
+        alertContainer: document.getElementById('alertContainer'),
+        loadingState: document.getElementById('loadingState'),
+        calendarEl: document.getElementById('calendar'),   // <-- correct key
+        eventModal: document.getElementById('eventModal'),
+        modalTitle: document.getElementById('modalTitle'),
+        modalBody: document.getElementById('modalBody'),
+        modalClose: document.getElementById('modalClose')
+      };
+
+      const utils = {
+        labelize(name) { return name.replaceAll('---', ' — ').replaceAll('-', ' '); },
+        setStatus(text, showSpinner = false) {
+          elements.statusText.innerHTML = showSpinner ? `<div class="spinner"></div>${text}` : text;
+        },
+        showAlert(type, title, message) {
+          const alert = document.createElement('div');
+          alert.className = `alert alert-${type}`;
+          alert.innerHTML = `<div class="alert-title">${title}</div><div class="alert-message">${message}</div>`;
+          elements.alertContainer.innerHTML = '';
+          elements.alertContainer.appendChild(alert);
+          if (type === 'info') setTimeout(() => alert.remove(), 5000);
+        },
+        clearAlerts() { elements.alertContainer.innerHTML = ''; },
+        async fetchWithRetry(url, options = {}, attempts = CONFIG.retryAttempts) {
+          for (let i = 0; i < attempts; i++) {
+            try {
+              const res = await fetch(url, { ...options, cache: 'no-store' });
+              if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+              return res;
+            } catch (e) {
+              if (i === attempts - 1) throw e;
+              await new Promise(r => setTimeout(r, CONFIG.retryDelay));
+            }
+          }
+        },
+        formatDate(d) { return d.toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' }); },
+        formatTime(d) { return d.toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit' }); },
+        formatDateTime(d) { return `${this.formatDate(d)} at ${this.formatTime(d)}`; }
+      };
+
+      const calendarManager = {
+        async loadCalendarList() {
+          utils.setStatus('Loading calendars...', true);
+          elements.select.disabled = true;
+          elements.refreshBtn.disabled = true;
+          utils.clearAlerts();
+
+          try {
+            const res = await utils.fetchWithRetry(CONFIG.namesEndpoint);
+            const data = await res.json();
+            if (!Array.isArray(data)) throw new Error('Invalid calendar list format');
+
+            availableCalendars = data;
+            this.populateSelect(data);
+
+            if (data.length > 0) {
+              utils.setStatus(`${data.length} calendar${data.length > 1 ? 's' : ''} available`);
+              await this.loadCalendar(data[0]);
+            } else {
+              utils.showAlert('info', 'No Calendars', 'No calendar files found in the calendars directory.');
+              elements.loadingState.classList.remove('hidden');
+              elements.calendarEl.classList.add('hidden');   <!-- FIX -->
+            }
+          } catch (error) {
+            console.error('Error loading calendar list:', error);
+            utils.showAlert('error', 'Loading Failed', `Could not load calendar list: ${error.message}`);
+            elements.select.innerHTML = '<option>Error loading calendars</option>';
+          } finally {
+            elements.select.disabled = availableCalendars.length === 0;
+            elements.refreshBtn.disabled = false;
+            utils.setStatus('');
+          }
+        },
+
+        populateSelect(calendars) {
+          elements.select.innerHTML = calendars.length ? '' : '<option>No calendars available</option>';
+          calendars.forEach(name => {
+            const option = document.createElement('option');
+            option.value = name;
+            option.textContent = utils.labelize(name);
+            elements.select.appendChild(option);
+          });
+        },
+
+        async loadCalendar(name) {
+          if (!name) return;
+          utils.clearAlerts();
+          utils.setStatus('Loading calendar...', true);
+
+          try {
+            if (typeof ICAL === 'undefined') throw new Error('ical.js library not loaded');
+
+            const icsUrl = `${CONFIG.calendarEndpoint}${encodeURIComponent(name)}.ics`;
+            const res = await utils.fetchWithRetry(icsUrl);
+            const icsText = await res.text();
+
+            const jcal = ICAL.parse(icsText);
+            const comp = new ICAL.Component(jcal);
+            const vevents = comp.getAllSubcomponents('vevent');
+
+            currentEvents = vevents.map((vevent, idx) => {
+              const e = new ICAL.Event(vevent);
+              const start = e.startDate?.toJSDate?.() || new Date();
+              const end = e.endDate?.toJSDate?.() || new Date(start.getTime() + 60*60*1000);
+              return {
+                id: idx, title: e.summary || 'No title',
+                start, end,
+                isAllDay: !!e.startDate?.isDate,
+                description: e.description || '',
+                location: e.location || ''
+              };
+            });
+
+            elements.loadingState.classList.add('hidden');
+            elements.calendarEl.classList.remove('hidden');  <!-- FIX -->
+            this.renderCalendar();
+            utils.setStatus(`Loaded ${currentEvents.length} events`);
+          } catch (error) {
+            console.error('Calendar load error:', error);
+            utils.showAlert('error', 'Load Failed', `Failed to load calendar: ${error.message}`);
+            elements.loadingState.classList.remove('hidden');
+            elements.calendarEl.classList.add('hidden');     <!-- FIX -->
+          }
+        },
+
+        renderCalendar() {
+          const year = currentDate.getFullYear();
+          const month = currentDate.getMonth();
+          const monthName = currentDate.toLocaleDateString('en-US', { year: 'numeric', month: 'long' });
+
+          const first = new Date(year, month, 1);
+          const start = new Date(first);
+          start.setDate(start.getDate() - first.getDay());
+
+          let html = `
+            <div class="calendar-container">
+              <div class="calendar-header">
+                <h2>${monthName}</h2>
+                <div class="calendar-nav">
+                  <button id="prevMonth">← Previous</button>
+                  <button id="todayBtn">Today</button>
+                  <button id="nextMonth">Next →</button>
+                </div>
+              </div>
+              <div class="calendar-grid">
+                <div class="calendar-day-header">Sun</div>
+                <div class="calendar-day-header">Mon</div>
+                <div class="calendar-day-header">Tue</div>
+                <div class="calendar-day-header">Wed</div>
+                <div class="calendar-day-header">Thu</div>
+                <div class="calendar-day-header">Fri</div>
+                <div class="calendar-day-header">Sat</div>
+          `;
+
+          let iter = new Date(start);
+          for (let i = 0; i < 42; i++) {
+            const isCurrentMonth = iter.getMonth() === month;
+            const isToday = iter.toDateString() === new Date().toDateString();
+            const dayClass = `calendar-day ${!isCurrentMonth ? 'other-month' : ''} ${isToday ? 'today' : ''}`;
+
+            const dayEvents = currentEvents.filter(ev => {
+              const d = new Date(ev.start);
+              return d.toDateString() === iter.toDateString();
+            });
+
+            html += `
+              <div class="${dayClass}">
+                <div class="calendar-day-number">${iter.getDate()}</div>
+                ${dayEvents.map(ev => `
+                  <div class="calendar-event" data-event-index="${ev.id}">
+                    ${ev.isAllDay ? '' : utils.formatTime(ev.start) + ' '}${ev.title}
+                  </div>
+                `).join('')}
+              </div>
+            `;
+            iter.setDate(iter.getDate() + 1);
+          }
+
+          html += '</div></div>';
+          elements.calendarEl.innerHTML = html;             <!-- FIX -->
+
+          document.getElementById('prevMonth').addEventListener('click', () => { currentDate.setMonth(currentDate.getMonth() - 1); this.renderCalendar(); });
+          document.getElementById('nextMonth').addEventListener('click', () => { currentDate.setMonth(currentDate.getMonth() + 1); this.renderCalendar(); });
+          document.getElementById('todayBtn').addEventListener('click', () => { currentDate = new Date(); this.renderCalendar(); });
+
+          document.querySelectorAll('.calendar-event').forEach(el => {
+            el.addEventListener('click', (e) => {
+              const index = parseInt(e.currentTarget.dataset.eventIndex, 10);
+              const ev = currentEvents.find(x => x.id === index);
+              if (ev) this.showEventModal(ev);
+            });
+          });
+        },
+
+        showEventModal(ev) {
+          elements.modalTitle.textContent = ev.title;
+          let body = '';
+          if (ev.isAllDay) {
+            body += `<div class="event-detail"><div class="event-detail-label">Date:</div>${utils.formatDate(ev.start)}</div>`;
+          } else {
+            body += `<div class="event-detail"><div class="event-detail-label">Start:</div>${utils.formatDateTime(ev.start)}</div>`;
+            body += `<div class="event-detail"><div class="event-detail-label">End:</div>${utils.formatDateTime(ev.end)}</div>`;
+          }
+          if (ev.location) body += `<div class="event-detail"><div class="event-detail-label">Location:</div>${ev.location}</div>`;
+          if (ev.description) body += `<div class="event-detail"><div class="event-detail-label">Description:</div>${ev.description}</div>`;
+          elements.modalBody.innerHTML = body;
+          elements.eventModal.classList.add('show');
+        }
+      };
+
+      elements.select.addEventListener('change', (e) => { if (e.target.value) calendarManager.loadCalendar(e.target.value); });
+      elements.refreshBtn.addEventListener('click', () => calendarManager.loadCalendarList());
+      elements.modalClose.addEventListener('click', () => elements.eventModal.classList.remove('show'));
+      elements.eventModal.addEventListener('click', (e) => { if (e.target === elements.eventModal) elements.eventModal.classList.remove('show'); });
+
+      window.addEventListener('DOMContentLoaded', () => {
+        if (typeof ICAL === 'undefined') {
+          utils.showAlert('error', 'Missing Dependency', 'ical.js library failed to load. Check your internet connection and refresh the page.');
+          elements.loadingState.innerHTML = '<p style="color: #f56565;">Failed to load required libraries. Please refresh the page.</p>';
+          return;
+        }
+        calendarManager.loadCalendarList();
+      });
+    </script>
+  </body>
+</html>
