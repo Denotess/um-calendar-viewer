@@ -47,7 +47,7 @@ A self‑hosted viewer for **University of Maribor** timetables. It fetches `.ic
 python3 --version
 
 # 1) Clone the repo
-git clone https://github.com/<your-username>/<repo-name>.git
+git clone https://github.com/<Denotess>/<um-calendar-viewer>.git
 cd <repo-name>
 
 # 2) Optional: virtual environment
